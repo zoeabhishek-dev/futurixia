@@ -18,6 +18,7 @@ import RouteMeta from "./components/RouteMeta"
 import { ThemeProvider } from "./lib/theme"
 import Privacy from "./pages/Privacy"
 import Achievements from "./pages/Achievements"
+import Analytics from "./pages/Analytics"
 import XpToast from "./components/XpToast"
 import Founder from "./pages/Founder"
 import Terms from "./pages/Terms"
@@ -55,6 +56,7 @@ function App() {
         <Route path="/report" element={<Report />} />
       <Route path="/privacy" element={<Privacy />} />
       <Route path="/achievements" element={<Achievements />} />
+      <Route path="/analytics" element={<Analytics />} />
       <Route path="/founder" element={<Founder />} />
       <Route path="/terms" element={<Terms />} />
       <Route path="/settings" element={<AccountSettings />} />

@@ -16,6 +16,7 @@ import {
   HelpCircle,
   Palette,
   Settings,
+  BarChart3,
   Lightbulb,
   UserCircle,
   FileText,
@@ -29,6 +30,7 @@ import ContactModal from "../components/ContactModal"
 import PricingModal from "../components/PricingModal"
 import ThemePicker from "../components/ThemePicker"
 import GamePanel from "../components/GamePanel"
+import LearningFeed from "../components/LearningFeed"
 import { useTheme } from "../lib/theme"
 import Logo from "../components/Logo"
 
@@ -334,6 +336,8 @@ function Dashboard() {
     { to: "/compare", icon: Scale, title: "Compare Careers", sub: "Two careers side by side" },
     { to: "/report", icon: FileText, title: "My Report", sub: "Printable career report" },
     { to: "/coach", icon: Sparkles, title: "Smart Coach", sub: "Study plan and reminders", locked: tier !== "pro_max" },
+    { to: "/analytics", icon: BarChart3, title: "My Analytics", sub: "Pace, streaks and progress" },
+    { to: "/achievements", icon: Trophy, title: "Achievements", sub: "Badges and levels" },
     { to: "/create-profile", icon: UserCircle, title: "Edit Profile", sub: "Update interests and skills" },
   ]
 
@@ -429,6 +433,8 @@ function Dashboard() {
         </div>
 
         <GamePanel continueTo={activeCareer ? `/career/${activeCareer.slug}` : "/careers"} />
+
+        <LearningFeed />
 
         <div className="fxd-layout">
           <div className="fxd-col">
