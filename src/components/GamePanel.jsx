@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react"
-import { Link } from "react-router-dom"
-import { BookOpen, CheckCircle2, Compass, FileText, Flame, Footprints, ChevronRight, Sparkles } from "lucide-react"
+import { Link, useNavigate } from "react-router-dom"
+import { BookOpen, CheckCircle2, ChevronRight, Compass, FileText, Flame, Footprints, Hammer, Sparkles } from "lucide-react"
 import BadgeIcon from "./BadgeIcon"
+import FocusPicker from "./FocusPicker"
 import { fetchOverview } from "../lib/gamify"
 
 const MISSION_ICONS = {
@@ -10,11 +11,15 @@ const MISSION_ICONS = {
   new_career: Compass,
   reflect: BookOpen,
   report: FileText,
+  reflect_focus: BookOpen,
+  practical_step: Hammer,
 }
 
-function missionLink(id, continueTo) {
-  if (id === "report") return "/report"
-  if (id === "new_career") return "/careers"
+// Where a mission sends the student. Missions about the focus career open that career.
+function missionLink(m, focus, continueTo) {
+  if (m.id === "report") return "/report"
+  if (m.id === "reflect") return "/careers"
+  if (focus) return `/career/${focus.slug}`
   return continueTo || "/careers"
 }
 
@@ -22,6 +27,8 @@ function missionLink(id, continueTo) {
 function GamePanel({ continueTo }) {
   const [data, setData] = useState(null)
   const [failed, setFailed] = useState(false)
+  const [picker, setPicker] = useState(false)
+  const navigate = useNavigate()
 
   const load = useCallback(async () => {
     const result = await fetchOverview()
@@ -55,7 +62,7 @@ function GamePanel({ continueTo }) {
     )
   }
 
-  const { stats, missions, badges } = data
+  const { stats, missions, badges, focus } = data
   const span = Math.max(stats.next_level_xp - stats.level_start_xp, 1)
   const pct = Math.min(100, Math.max(0, Math.round(((stats.xp - stats.level_start_xp) / span) * 100)))
   const doneCount = missions.filter((m) => m.done).length
@@ -104,6 +111,53 @@ function GamePanel({ continueTo }) {
         <div style={{ ...styles.barFill, width: `${pct}%` }} />
       </div>
 
+      <div style={styles.focusBox}>
+        {focus ? (
+          <>
+            <div style={styles.focusTop}>
+              <div style={{ minWidth: 0 }}>
+                <p style={styles.focusLabel}>Your focus career</p>
+                <Link to={`/career/${focus.slug}`} style={styles.focusTitle}>
+                  {focus.title}
+                </Link>
+              </div>
+              <button style={styles.changeBtn} onClick={() => setPicker(true)}>
+                Change
+              </button>
+            </div>
+            <div
+              role="progressbar"
+              aria-label={`Progress in ${focus.title}`}
+              aria-valuemin={0}
+              aria-valuemax={focus.total}
+              aria-valuenow={focus.done}
+              style={styles.smallTrack}
+            >
+              <div
+                style={{
+                  ...styles.focusFill,
+                  width: `${focus.total ? Math.round((focus.done / focus.total) * 100) : 0}%`,
+                }}
+              />
+            </div>
+            <p style={styles.focusMeta}>
+              {focus.done} of {focus.total} steps done · today’s missions follow this career
+            </p>
+          </>
+        ) : (
+          <>
+            <p style={styles.focusLabel}>Start here</p>
+            <p style={styles.focusText}>
+              Choose the career you want to work towards. Your daily missions will follow it until you finish.
+            </p>
+            <button style={styles.chooseBtn} onClick={() => setPicker(true)}>
+              <Compass size={16} />
+              Choose your career
+            </button>
+          </>
+        )}
+      </div>
+
       <div className="fxg-cols">
         <div>
           <div style={styles.sectionHead}>
@@ -129,8 +183,13 @@ function GamePanel({ continueTo }) {
                     <span style={styles.xpChip}>+{m.xp} XP</span>
                     {m.done ? (
                       <span style={styles.doneText}>Done</span>
+                    ) : m.needs_focus ? (
+                      <button style={styles.goBtn} onClick={() => setPicker(true)}>
+                        Choose career
+                        <ChevronRight size={14} />
+                      </button>
                     ) : (
-                      <Link to={missionLink(m.id, continueTo)} style={styles.go}>
+                      <Link to={missionLink(m, focus, continueTo)} style={styles.go}>
                         {m.progress}/{m.target}
                         <ChevronRight size={14} />
                       </Link>
@@ -184,6 +243,14 @@ function GamePanel({ continueTo }) {
           )}
         </div>
       </div>
+      <FocusPicker
+        isOpen={picker}
+        onClose={() => setPicker(false)}
+        onChosen={(career) => {
+          setPicker(false)
+          navigate(`/career/${career.slug}`)
+        }}
+      />
     </section>
   )
 }
@@ -283,6 +350,65 @@ const styles = {
     fontWeight: 700,
     color: "#60a5fa",
     textDecoration: "none",
+  },
+  focusBox: {
+    marginTop: "16px",
+    padding: "14px 15px",
+    borderRadius: "16px",
+    background: "rgba(var(--fx-primary-rgb), 0.14)",
+    boxShadow: "inset 0 0 0 1px rgba(var(--fx-glow-rgb), 0.4)",
+  },
+  focusTop: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" },
+  focusLabel: {
+    margin: 0,
+    fontSize: "0.7rem",
+    fontWeight: 800,
+    letterSpacing: "0.08em",
+    textTransform: "uppercase",
+    color: "var(--fx-accent-soft)",
+  },
+  focusTitle: { display: "block", marginTop: "3px", fontSize: "1.1rem", fontWeight: 800, color: "#ffffff", textDecoration: "none" },
+  focusText: { margin: "6px 0 12px", fontSize: "0.88rem", lineHeight: 1.55, color: "var(--fx-text-2)" },
+  focusFill: { height: "100%", borderRadius: "8px", background: "linear-gradient(90deg, var(--fx-glow-1), var(--fx-glow-3))" },
+  focusMeta: { margin: 0, fontSize: "0.76rem", color: "var(--fx-muted-2)" },
+  changeBtn: {
+    flexShrink: 0,
+    background: "rgba(255,255,255,0.1)",
+    color: "#ffffff",
+    border: "none",
+    padding: "8px 15px",
+    borderRadius: "30px",
+    fontSize: "0.8rem",
+    fontWeight: 700,
+    cursor: "pointer",
+    fontFamily: "inherit",
+  },
+  chooseBtn: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "8px",
+    background: "linear-gradient(90deg, var(--fx-primary), var(--fx-secondary))",
+    color: "#ffffff",
+    border: "none",
+    padding: "12px 20px",
+    borderRadius: "30px",
+    fontSize: "0.9rem",
+    fontWeight: 800,
+    cursor: "pointer",
+    fontFamily: "inherit",
+  },
+  goBtn: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "2px",
+    background: "none",
+    border: "none",
+    padding: 0,
+    fontSize: "0.78rem",
+    fontWeight: 700,
+    color: "#60a5fa",
+    cursor: "pointer",
+    fontFamily: "inherit",
   },
   hint: { margin: "10px 0 0", fontSize: "0.76rem", color: "var(--fx-muted)" },
   viewAll: {
