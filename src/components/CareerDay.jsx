@@ -108,6 +108,16 @@ function Chips({ items }) {
 function CareerDay({ career, userId }) {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
+
+  // Opens by itself when the page is reached from a link ending in #day-in-career, such as the daily feed
+  useEffect(() => {
+    const openFromLink = () => {
+      if (window.location.hash === "#day-in-career") setOpen(true)
+    }
+    openFromLink()
+    window.addEventListener("hashchange", openFromLink)
+    return () => window.removeEventListener("hashchange", openFromLink)
+  }, [])
   const [status, setStatus] = useState("idle")
   const [data, setData] = useState(null)
   const [hasLoaded, setHasLoaded] = useState(false)
@@ -249,7 +259,7 @@ function CareerDay({ career, userId }) {
   const nextInfo = NEXT_FEEDBACK[answers.next]
 
   return (
-    <div style={c.wrap}>
+    <div style={c.wrap} id="day-in-career">
       <style>{`@keyframes fxspin { to { transform: rotate(360deg); } }`}</style>
 
       <button

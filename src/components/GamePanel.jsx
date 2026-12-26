@@ -30,6 +30,16 @@ function GamePanel({ continueTo }) {
   const [picker, setPicker] = useState(false)
   const navigate = useNavigate()
 
+  // The daily feed sends students here with ?choose=1 once a roadmap is finished, so the career list opens by itself
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get("choose") !== "1") return
+    setPicker(true)
+    params.delete("choose")
+    const rest = params.toString()
+    window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`)
+  }, [])
+
   const load = useCallback(async () => {
     const result = await fetchOverview()
     if (result) {

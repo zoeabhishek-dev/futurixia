@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { ArrowRight, BarChart3, BookOpen, Compass, ExternalLink, Lightbulb, ListChecks, Rocket, TrendingUp } from "lucide-react"
+import { ArrowRight, BarChart3, BookOpen, Compass, ExternalLink, Lightbulb, ListChecks, Rocket, Trophy, TrendingUp, X } from "lucide-react"
 import { fetchFeed } from "../lib/learning"
 
 const ICONS = {
@@ -11,11 +11,12 @@ const ICONS = {
   skill: TrendingUp,
   tip: Lightbulb,
   resource: ExternalLink,
+  complete: Trophy,
 }
 
 const ACCENTS = ["var(--fx-glow-1)", "var(--fx-glow-2)", "var(--fx-glow-3)"]
 
-function CardBody({ card, accent }) {
+function CardBody({ card, accent, clamp }) {
   const Icon = ICONS[card.kind] || Lightbulb
   return (
     <>
@@ -26,7 +27,7 @@ function CardBody({ card, accent }) {
         <span style={styles.kicker}>{card.label}</span>
       </div>
       <h3 style={styles.title}>{card.title}</h3>
-      {card.body && <p style={styles.body}>{card.body}</p>}
+      {card.body && <p style={clamp ? { ...styles.body, ...styles.clamp } : styles.body}>{card.body}</p>}
       {Array.isArray(card.meta) && card.meta.length > 0 && (
         <div style={styles.metaRow}>
           {card.meta.map((m) => (
@@ -46,10 +47,52 @@ function CardBody({ card, accent }) {
   )
 }
 
+// The full text of the tip of the day, with a related action when there is one.
+function TipDialog({ card, onClose }) {
+  const closeRef = useRef(null)
+
+  useEffect(() => {
+    if (closeRef.current) closeRef.current.focus()
+    const onKey = (e) => {
+      if (e.key === "Escape") onClose()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [onClose])
+
+  return (
+    <div style={styles.overlay} onClick={onClose}>
+      <div
+        style={styles.dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="fx-tip-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button ref={closeRef} style={styles.closeBtn} onClick={onClose} aria-label="Close">
+          <X size={18} />
+        </button>
+        <p style={styles.dialogKicker}>{card.label}</p>
+        <h3 id="fx-tip-title" style={styles.dialogTitle}>
+          {card.title}
+        </h3>
+        <p style={styles.dialogBody}>{card.body}</p>
+        {card.action && card.action.link && (
+          <Link to={card.action.link} onClick={onClose} style={styles.dialogAction}>
+            {card.action.label}
+            <ArrowRight size={15} />
+          </Link>
+        )}
+      </div>
+    </div>
+  )
+}
+
 // A short daily feed picked with fixed rules from the student's interests and progress.
 function LearningFeed() {
   const [data, setData] = useState(null)
   const [failed, setFailed] = useState(false)
+  const [tip, setTip] = useState(null)
 
   useEffect(() => {
     let alive = true
@@ -106,6 +149,16 @@ function LearningFeed() {
                   <Link to={card.link} className="fxf-card" style={{ ...styles.card, ...styles.cardLink }}>
                     <CardBody card={card} accent={accent} />
                   </Link>
+                ) : card.kind === "tip" ? (
+                  <button
+                    type="button"
+                    className="fxf-card"
+                    style={{ ...styles.card, ...styles.cardLink, ...styles.cardButton }}
+                    onClick={() => setTip(card)}
+                    aria-haspopup="dialog"
+                  >
+                    <CardBody card={card} accent={accent} clamp />
+                  </button>
                 ) : (
                   <div className="fxf-card" style={styles.card}>
                     <CardBody card={card} accent={accent} />
@@ -116,6 +169,8 @@ function LearningFeed() {
           })}
         </ul>
       )}
+
+      {tip && <TipDialog card={tip} onClose={() => setTip(null)} />}
     </section>
   )
 }
@@ -124,13 +179,13 @@ const css = `
 .fxf-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 14px; }
 .fxf-item { display: flex; }
 .fxf-card { width: 100%; transition: transform 0.18s ease, box-shadow 0.2s ease; }
-a.fxf-card:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1px rgba(var(--fx-glow-rgb), 0.7), 0 12px 28px rgba(0,0,0,0.35) !important; }
-a.fxf-card:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
+a.fxf-card:hover, button.fxf-card:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1px rgba(var(--fx-glow-rgb), 0.7), 0 12px 28px rgba(0,0,0,0.35) !important; }
+a.fxf-card:focus-visible, button.fxf-card:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
 @media (max-width: 700px) {
   .fxf-list { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 12px; padding-bottom: 8px; margin: 0 -4px; padding-left: 4px; padding-right: 4px; -webkit-overflow-scrolling: touch; }
   .fxf-item { flex: 0 0 82%; scroll-snap-align: start; }
 }
-@media (prefers-reduced-motion: reduce) { .fxf-card { transition: none; } a.fxf-card:hover { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .fxf-card { transition: none; } a.fxf-card:hover, button.fxf-card:hover { transform: none; } }
 `
 
 const styles = {
@@ -165,6 +220,60 @@ const styles = {
     textDecoration: "none",
   },
   cardLink: { cursor: "pointer" },
+  cardButton: { border: "none", textAlign: "left", font: "inherit", width: "100%" },
+  clamp: { display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden", flex: "none" },
+  overlay: {
+    position: "fixed",
+    inset: 0,
+    zIndex: 300,
+    background: "rgba(0,0,0,0.72)",
+    backdropFilter: "blur(4px)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: "16px",
+  },
+  dialog: {
+    position: "relative",
+    width: "100%",
+    maxWidth: "460px",
+    background: "var(--fx-surface)",
+    color: "#ffffff",
+    borderRadius: "22px",
+    padding: "26px 22px 22px",
+    boxShadow: "0 30px 80px rgba(0,0,0,0.6)",
+    fontFamily: "Inter, system-ui, sans-serif",
+  },
+  closeBtn: {
+    position: "absolute",
+    top: "14px",
+    right: "14px",
+    width: "34px",
+    height: "34px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    background: "rgba(255,255,255,0.08)",
+    color: "#ffffff",
+    border: "none",
+    borderRadius: "50%",
+    cursor: "pointer",
+  },
+  dialogKicker: { margin: "0 40px 6px 0", fontSize: "0.72rem", fontWeight: 800, letterSpacing: "0.07em", textTransform: "uppercase", color: "var(--fx-accent-soft)" },
+  dialogTitle: { margin: "0 0 12px", fontSize: "1.3rem", fontWeight: 800 },
+  dialogBody: { margin: "0 0 18px", fontSize: "1rem", lineHeight: 1.7, color: "var(--fx-text-2)" },
+  dialogAction: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "8px",
+    background: "linear-gradient(90deg, var(--fx-primary), var(--fx-secondary))",
+    color: "#ffffff",
+    textDecoration: "none",
+    padding: "12px 20px",
+    borderRadius: "30px",
+    fontSize: "0.9rem",
+    fontWeight: 800,
+  },
   cardTop: { display: "flex", alignItems: "center", gap: "10px" },
   iconTile: {
     width: "34px",
