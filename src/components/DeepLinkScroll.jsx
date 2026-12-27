@@ -1,13 +1,51 @@
 import { useEffect, useRef, useState } from "react"
 
+export const DEEP_LINK_KEY = "fx_deeplink"
+
 const FIND_TRIES = 50 // about 5 seconds, because the sections of the page appear one after another
 const PRACTICE_TRIES = 15 // about 1.5 seconds, then fall back to the step itself
+const ARMED_MS = 4000 // while the page settles, a changed answer (such as the loaded progress) re-aims the scroll
+const KEEP_MS = 2000 // after landing, keep the target in view if the page shifts or jumps
+const NOTICE_DELAY_MS = 1500 // wait for progress to load before saying the roadmap is finished
+const SAVED_MS = 60000
+
+function log(...args) {
+  try {
+    console.info("[Futurixia deep link]", ...args)
+  } catch (err) {
+    // Logging must never get in the way.
+  }
+}
 
 function prefersReducedMotion() {
   try {
     return window.matchMedia("(prefers-reduced-motion: reduce)").matches
   } catch (err) {
     return false
+  }
+}
+
+// The link the student arrived with: the part after # in the address, or the note the daily feed saved when the card
+// was clicked (in case the address lost its # part on the way).
+function readTarget() {
+  const fromHash = window.location.hash.replace(/^#/, "")
+  if (fromHash) return fromHash
+  try {
+    const raw = window.sessionStorage.getItem(DEEP_LINK_KEY)
+    if (!raw) return ""
+    const saved = JSON.parse(raw)
+    if (saved && saved.path === window.location.pathname && Date.now() - saved.time < SAVED_MS) return saved.target
+  } catch (err) {
+    // Storage can be blocked.
+  }
+  return ""
+}
+
+function clearSaved() {
+  try {
+    window.sessionStorage.removeItem(DEEP_LINK_KEY)
+  } catch (err) {
+    // Storage can be blocked.
   }
 }
 
@@ -29,97 +67,180 @@ function highlight(element) {
   }, 2400)
 }
 
-// Reads the link the student arrived with (the part after #) and scrolls to that exact place.
-//   #next-step      the student's next unfinished step
-//   #practice       the practice task of that step (Pro and Pro Max), or the step itself on the Free plan
-//   #day-in-career  the "A Day in This Career" section
-//   #step-<id>      one specific step
+// Scrolls the career page to exactly the place a link points at.
+//   next-step       the student's next unfinished step
+//   practice        the practice task of that step (Pro and Pro Max), or the step itself on the Free plan
+//   day-in-career   the "A Day in This Career" section
+//   step-<id>       one specific step
 function DeepLinkScroll({ focusStepId, isPro, signedIn = true, onExpandStep }) {
   const [notice, setNotice] = useState("")
   const latest = useRef({ focusStepId, isPro, signedIn, onExpandStep })
   latest.current = { focusStepId, isPro, signedIn, onExpandStep }
 
+  const state = useRef({
+    target: "",
+    armedUntil: 0,
+    moved: false,
+    findTimer: null,
+    keepTimer: null,
+    noticeTimer: null,
+    hideTimer: null,
+    firstRun: true,
+  })
+
+  const stopFinding = () => {
+    const s = state.current
+    if (s.findTimer) clearInterval(s.findTimer)
+    s.findTimer = null
+  }
+  const stopKeeping = () => {
+    const s = state.current
+    if (s.keepTimer) clearInterval(s.keepTimer)
+    s.keepTimer = null
+  }
+  const stopNotice = () => {
+    const s = state.current
+    if (s.noticeTimer) clearTimeout(s.noticeTimer)
+    s.noticeTimer = null
+  }
+
+  const scrollNow = (element, smooth) => {
+    element.style.scrollMarginTop = "96px"
+    element.scrollIntoView({ behavior: smooth && !prefersReducedMotion() ? "smooth" : "auto", block: "start" })
+  }
+
+  const reveal = (element) => {
+    const s = state.current
+    log("landed on", element.id)
+    scrollNow(element, true)
+    highlight(element.id.startsWith("practice-") ? element.nextElementSibling || element : element)
+    clearSaved()
+
+    // For a moment after landing, bring the target back if the page shifts under it, unless the student has started scrolling.
+    stopKeeping()
+    const until = Date.now() + KEEP_MS
+    s.keepTimer = setInterval(() => {
+      if (s.moved || Date.now() > until) {
+        stopKeeping()
+        return
+      }
+      const top = element.getBoundingClientRect().top
+      if (top < -20 || top > window.innerHeight * 0.6) scrollNow(element, false)
+    }, 250)
+  }
+
+  // Waits for the element to exist, then scrolls to it. Tries again every 100 ms for a few seconds.
+  const goTo = (id, fallbackId, fallbackAfter) => {
+    const s = state.current
+    stopFinding()
+    stopKeeping()
+    let tries = 0
+    // Returns true once there is nothing left to wait for
+    const attempt = () => {
+      tries += 1
+      let element = document.getElementById(id)
+      if (!element && fallbackId && tries >= fallbackAfter) element = document.getElementById(fallbackId)
+      if (element) {
+        stopFinding()
+        reveal(element)
+        return true
+      }
+      if (tries >= FIND_TRIES) {
+        stopFinding()
+        log("could not find", id, "on the page")
+        return true
+      }
+      return false
+    }
+    if (!attempt()) s.findTimer = setInterval(attempt, 100)
+  }
+
+  // Aims at the target using the newest information about the page.
+  const apply = () => {
+    const s = state.current
+    const { focusStepId: stepId, isPro: pro, signedIn: loggedIn, onExpandStep: expand } = latest.current
+    const target = s.target
+    if (!target) return
+
+    stopFinding()
+    stopNotice()
+    log("target:", target, "| next step:", stepId || "none yet")
+
+    if (target === "next-step" || target === "practice") {
+      if (!stepId) {
+        // Progress may still be loading. Only say the roadmap is finished if it is still the case a moment later.
+        if (loggedIn) {
+          s.noticeTimer = setTimeout(() => {
+            setNotice("You have finished every step of this roadmap.")
+            s.hideTimer = setTimeout(() => setNotice(""), 6000)
+          }, NOTICE_DELAY_MS)
+        }
+        return
+      }
+      setNotice("")
+      if (target === "practice" && pro) {
+        expand(stepId)
+        goTo(`practice-${stepId}`, `step-${stepId}`, PRACTICE_TRIES)
+      } else {
+        goTo(`step-${stepId}`)
+      }
+      return
+    }
+
+    if (target === "day-in-career") {
+      goTo("day-in-career")
+      return
+    }
+
+    if (target.startsWith("step-")) goTo(target)
+  }
+
+  // When the page opens
   useEffect(() => {
-    let timer = null
-    let noticeTimer = null
-    let cancelled = false
+    const s = state.current
+    s.target = readTarget() || s.target
+    s.moved = false
+    s.armedUntil = Date.now() + ARMED_MS
 
-    const stop = () => {
-      if (timer) {
-        clearInterval(timer)
-        timer = null
-      }
+    const markMoved = () => {
+      s.moved = true
+      stopKeeping()
     }
+    const events = ["wheel", "touchstart", "mousedown", "keydown"]
+    events.forEach((name) => window.addEventListener(name, markMoved, { passive: true }))
 
-    const reveal = (element) => {
-      element.style.scrollMarginTop = "96px"
-      element.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" })
-      highlight(element.id.startsWith("practice-") ? element.nextElementSibling || element : element)
+    const onHashChange = () => {
+      s.target = readTarget() || s.target
+      s.moved = false
+      s.armedUntil = Date.now() + ARMED_MS
+      apply()
     }
+    window.addEventListener("hashchange", onHashChange)
 
-    // Waits for the element to exist, then scrolls to it. Tries again every 100 ms for a few seconds.
-    const goTo = (id, fallbackId, fallbackAfter) => {
-      stop()
-      let tries = 0
-      const attempt = () => {
-        if (cancelled) {
-          stop()
-          return
-        }
-        tries += 1
-        let element = document.getElementById(id)
-        if (!element && fallbackId && tries >= fallbackAfter) element = document.getElementById(fallbackId)
-        if (element) {
-          stop()
-          reveal(element)
-        } else if (tries >= FIND_TRIES) {
-          stop()
-        }
-      }
-      attempt()
-      if (!cancelled && !document.getElementById(id)) timer = setInterval(attempt, 100)
-    }
-
-    const run = () => {
-      const target = window.location.hash.replace(/^#/, "")
-      if (!target) return
-      const { focusStepId: stepId, isPro: pro, signedIn: loggedIn, onExpandStep: expand } = latest.current
-
-      if (target === "next-step" || target === "practice") {
-        // Progress links only make sense for a logged-in student
-        if (!loggedIn) return
-        if (!stepId) {
-          setNotice("You have finished every step of this roadmap.")
-          noticeTimer = setTimeout(() => setNotice(""), 6000)
-          return
-        }
-        if (target === "practice" && pro) {
-          expand(stepId)
-          goTo(`practice-${stepId}`, `step-${stepId}`, PRACTICE_TRIES)
-        } else {
-          goTo(`step-${stepId}`)
-        }
-        return
-      }
-
-      if (target === "day-in-career") {
-        goTo("day-in-career")
-        return
-      }
-
-      if (target.startsWith("step-")) goTo(target)
-    }
-
-    run()
-    window.addEventListener("hashchange", run)
+    if (s.target) apply()
 
     return () => {
-      cancelled = true
-      stop()
-      if (noticeTimer) clearTimeout(noticeTimer)
-      window.removeEventListener("hashchange", run)
+      events.forEach((name) => window.removeEventListener(name, markMoved))
+      window.removeEventListener("hashchange", onHashChange)
+      stopFinding()
+      stopKeeping()
+      stopNotice()
+      if (s.hideTimer) clearTimeout(s.hideTimer)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // While the page settles, a changed answer (for example the student's saved progress arriving late) re-aims the scroll
+  useEffect(() => {
+    const s = state.current
+    if (s.firstRun) {
+      s.firstRun = false
+      return
+    }
+    if (!s.target || s.moved || Date.now() > s.armedUntil) return
+    apply()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusStepId, isPro, signedIn])
 
   if (!notice) return null
 

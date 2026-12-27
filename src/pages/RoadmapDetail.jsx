@@ -662,6 +662,10 @@ function RoadmapDetail() {
             )}
 
             {isPro && isExpanded && step.practice_task && (
+              <span id={`practice-${step.id}`} style={{ display: "block", height: 0 }} />
+            )}
+
+            {isPro && isExpanded && step.practice_task && (
               <div style={styles.enrichedBox}>
                 <span style={styles.enrichedLabel}>Practice Task</span>
                 <p style={styles.enrichedText}>{step.practice_task}</p>
@@ -1052,6 +1056,13 @@ function RoadmapDetail() {
           {toast}
         </div>
       )}
+
+      <DeepLinkScroll
+        focusStepId={focusStep ? focusStep.id : null}
+        isPro={isPro}
+        signedIn={Boolean(userId)}
+        onExpandStep={(id) => setExpandedIds((prev) => new Set(prev).add(id))}
+      />
 
       <DeepLinkScroll
         focusStepId={focusStep ? focusStep.id : null}

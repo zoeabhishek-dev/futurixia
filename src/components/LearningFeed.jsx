@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { ArrowRight, BarChart3, BookOpen, Compass, ExternalLink, Lightbulb, ListChecks, Rocket, Trophy, TrendingUp, X } from "lucide-react"
 import { fetchFeed } from "../lib/learning"
+import { DEEP_LINK_KEY } from "./DeepLinkScroll"
 
 const ICONS = {
   continue: Rocket,
@@ -12,6 +13,31 @@ const ICONS = {
   tip: Lightbulb,
   resource: ExternalLink,
   complete: Trophy,
+}
+
+// Where on the career page each kind of card must land. The app adds this itself, so it works
+// even if the link coming from the database has no # part.
+const LANDING = { continue: "next-step", practice: "practice", day: "day-in-career" }
+
+function linkFor(card) {
+  if (!card.link) return null
+  const landing = LANDING[card.kind]
+  if (!landing || !card.link.startsWith("/career/")) return card.link
+  return `${card.link.split("#")[0]}#${landing}`
+}
+
+// A note for the career page, in case the address loses its # part on the way.
+function rememberLanding(card, href) {
+  const landing = LANDING[card.kind]
+  if (!landing || !href || !href.startsWith("/career/")) return
+  try {
+    window.sessionStorage.setItem(
+      DEEP_LINK_KEY,
+      JSON.stringify({ target: landing, path: href.split("#")[0], time: Date.now() })
+    )
+  } catch (err) {
+    // Storage can be blocked; the # part of the address still works.
+  }
 }
 
 const ACCENTS = ["var(--fx-glow-1)", "var(--fx-glow-2)", "var(--fx-glow-3)"]
@@ -131,13 +157,14 @@ function LearningFeed() {
         <ul className="fxf-list" style={styles.list}>
           {data.cards.map((card, index) => {
             const accent = ACCENTS[index % ACCENTS.length]
-            const interactive = Boolean(card.link)
+            const href = linkFor(card)
+            const interactive = Boolean(href)
             const external = Boolean(card.external)
             return (
               <li key={card.id} className="fxf-item">
                 {interactive && external ? (
                   <a
-                    href={card.link}
+                    href={href}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="fxf-card"
@@ -146,7 +173,12 @@ function LearningFeed() {
                     <CardBody card={card} accent={accent} />
                   </a>
                 ) : interactive ? (
-                  <Link to={card.link} className="fxf-card" style={{ ...styles.card, ...styles.cardLink }}>
+                  <Link
+                    to={href}
+                    onClick={() => rememberLanding(card, href)}
+                    className="fxf-card"
+                    style={{ ...styles.card, ...styles.cardLink }}
+                  >
                     <CardBody card={card} accent={accent} />
                   </Link>
                 ) : card.kind === "tip" ? (
