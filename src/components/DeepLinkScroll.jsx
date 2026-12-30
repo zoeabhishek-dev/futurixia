@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { isRestoringScroll } from "../lib/scrollMemory"
 
 export const DEEP_LINK_KEY = "fx_deeplink"
 
@@ -41,6 +42,15 @@ function readTarget() {
   return ""
 }
 
+// Called when a link to a place on a career page is clicked, as a backup in case the address loses its # part.
+export function rememberDeepLink(path, target) {
+  try {
+    window.sessionStorage.setItem(DEEP_LINK_KEY, JSON.stringify({ target, path, time: Date.now() }))
+  } catch (err) {
+    // Storage can be blocked; the # part of the address still works.
+  }
+}
+
 function clearSaved() {
   try {
     window.sessionStorage.removeItem(DEEP_LINK_KEY)
@@ -70,12 +80,13 @@ function highlight(element) {
 // Scrolls the career page to exactly the place a link points at.
 //   next-step       the student's next unfinished step
 //   practice        the practice task of that step (Pro and Pro Max), or the step itself on the Free plan
+//   hands-on        the next unfinished skill, project or experience step
 //   day-in-career   the "A Day in This Career" section
 //   step-<id>       one specific step
-function DeepLinkScroll({ focusStepId, isPro, signedIn = true, onExpandStep }) {
+function DeepLinkScroll({ focusStepId, handsOnStepId = null, isPro, signedIn = true, onExpandStep }) {
   const [notice, setNotice] = useState("")
-  const latest = useRef({ focusStepId, isPro, signedIn, onExpandStep })
-  latest.current = { focusStepId, isPro, signedIn, onExpandStep }
+  const latest = useRef({ focusStepId, handsOnStepId, isPro, signedIn, onExpandStep })
+  latest.current = { focusStepId, handsOnStepId, isPro, signedIn, onExpandStep }
 
   const state = useRef({
     target: "",
@@ -158,7 +169,7 @@ function DeepLinkScroll({ focusStepId, isPro, signedIn = true, onExpandStep }) {
   // Aims at the target using the newest information about the page.
   const apply = () => {
     const s = state.current
-    const { focusStepId: stepId, isPro: pro, signedIn: loggedIn, onExpandStep: expand } = latest.current
+    const { focusStepId: stepId, handsOnStepId: handsOn, isPro: pro, signedIn: loggedIn, onExpandStep: expand } = latest.current
     const target = s.target
     if (!target) return
 
@@ -166,8 +177,10 @@ function DeepLinkScroll({ focusStepId, isPro, signedIn = true, onExpandStep }) {
     stopNotice()
     log("target:", target, "| next step:", stepId || "none yet")
 
-    if (target === "next-step" || target === "practice") {
-      if (!stepId) {
+    if (target === "next-step" || target === "practice" || target === "hands-on") {
+      // The hands-on mission lands on the next skill, project or experience step, or on the next step if none is left
+      const aim = target === "hands-on" ? handsOn || stepId : stepId
+      if (!aim) {
         // Progress may still be loading. Only say the roadmap is finished if it is still the case a moment later.
         if (loggedIn) {
           s.noticeTimer = setTimeout(() => {
@@ -179,10 +192,10 @@ function DeepLinkScroll({ focusStepId, isPro, signedIn = true, onExpandStep }) {
       }
       setNotice("")
       if (target === "practice" && pro) {
-        expand(stepId)
-        goTo(`practice-${stepId}`, `step-${stepId}`, PRACTICE_TRIES)
+        expand(aim)
+        goTo(`practice-${aim}`, `step-${aim}`, PRACTICE_TRIES)
       } else {
-        goTo(`step-${stepId}`)
+        goTo(`step-${aim}`)
       }
       return
     }
@@ -198,7 +211,12 @@ function DeepLinkScroll({ focusStepId, isPro, signedIn = true, onExpandStep }) {
   // When the page opens
   useEffect(() => {
     const s = state.current
-    s.target = readTarget() || s.target
+    const restoring = isRestoringScroll()
+    s.target = restoring ? "" : readTarget() || s.target
+    if (restoring) {
+      clearSaved()
+      log("skipped: putting the student back where they were")
+    }
     s.moved = false
     s.armedUntil = Date.now() + ARMED_MS
 
@@ -240,7 +258,7 @@ function DeepLinkScroll({ focusStepId, isPro, signedIn = true, onExpandStep }) {
     if (!s.target || s.moved || Date.now() > s.armedUntil) return
     apply()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusStepId, isPro, signedIn])
+  }, [focusStepId, handsOnStepId, isPro, signedIn])
 
   if (!notice) return null
 

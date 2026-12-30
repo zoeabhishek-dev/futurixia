@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom"
 import { BookOpen, CheckCircle2, ChevronRight, Compass, FileText, Flame, Footprints, Hammer, Sparkles } from "lucide-react"
 import BadgeIcon from "./BadgeIcon"
 import FocusPicker from "./FocusPicker"
+import { rememberDeepLink } from "./DeepLinkScroll"
 import { fetchOverview } from "../lib/gamify"
 
 const MISSION_ICONS = {
@@ -15,12 +16,15 @@ const MISSION_ICONS = {
   practical_step: Hammer,
 }
 
-// Where a mission sends the student. Missions about the focus career open that career.
-function missionLink(m, focus, continueTo) {
-  if (m.id === "report") return "/report"
-  if (m.id === "reflect") return "/careers"
-  if (focus) return `/career/${focus.slug}`
-  return continueTo || "/careers"
+// Where a mission sends the student, and which place on the page to land on.
+function missionTarget(m, focus, continueTo) {
+  if (m.kind === "report" || m.id === "report") return { to: "/report" }
+  if (m.id === "reflect") return { to: "/careers" }
+  if (!focus) return { to: continueTo || "/careers" }
+  const path = `/career/${focus.slug}`
+  if (m.kind === "reflection_focus") return { to: `${path}#day-in-career`, path, target: "day-in-career" }
+  if (m.kind === "practical_steps") return { to: `${path}#hands-on`, path, target: "hands-on" }
+  return { to: `${path}#next-step`, path, target: "next-step" }
 }
 
 // Level, XP, streak, today's missions and badges, all read from the database.
@@ -127,7 +131,11 @@ function GamePanel({ continueTo }) {
             <div style={styles.focusTop}>
               <div style={{ minWidth: 0 }}>
                 <p style={styles.focusLabel}>Your focus career</p>
-                <Link to={`/career/${focus.slug}`} style={styles.focusTitle}>
+                <Link
+                  to={`/career/${focus.slug}#next-step`}
+                  onClick={() => rememberDeepLink(`/career/${focus.slug}`, "next-step")}
+                  style={styles.focusTitle}
+                >
                   {focus.title}
                 </Link>
               </div>
@@ -180,6 +188,7 @@ function GamePanel({ continueTo }) {
           <ul style={styles.list}>
             {missions.map((m) => {
               const Icon = MISSION_ICONS[m.id] || Sparkles
+              const go = missionTarget(m, focus, continueTo)
               return (
                 <li key={m.id} style={{ ...styles.mission, ...(m.done ? styles.missionDone : {}) }}>
                   <span style={styles.missionIcon} aria-hidden="true">
@@ -199,7 +208,11 @@ function GamePanel({ continueTo }) {
                         <ChevronRight size={14} />
                       </button>
                     ) : (
-                      <Link to={missionLink(m, focus, continueTo)} style={styles.go}>
+                      <Link
+                        to={go.to}
+                        onClick={() => go.target && rememberDeepLink(go.path, go.target)}
+                        style={styles.go}
+                      >
                         {m.progress}/{m.target}
                         <ChevronRight size={14} />
                       </Link>

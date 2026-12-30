@@ -1061,6 +1061,13 @@ function RoadmapDetail() {
         focusStepId={focusStep ? focusStep.id : null}
         isPro={isPro}
         signedIn={Boolean(userId)}
+        handsOnStepId={
+          (
+            combinedSteps.find(
+              (s) => !completedStepIds.has(s.id) && ["skill", "project", "experience"].includes(s.step_type)
+            ) || {}
+          ).id || null
+        }
         onExpandStep={(id) => setExpandedIds((prev) => new Set(prev).add(id))}
       />
 

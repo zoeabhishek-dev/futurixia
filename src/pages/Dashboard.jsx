@@ -30,6 +30,7 @@ import ContactModal from "../components/ContactModal"
 import PricingModal from "../components/PricingModal"
 import ThemePicker from "../components/ThemePicker"
 import GamePanel from "../components/GamePanel"
+import { rememberDeepLink } from "../components/DeepLinkScroll"
 import LearningFeed from "../components/LearningFeed"
 import { useTheme } from "../lib/theme"
 import Logo from "../components/Logo"
@@ -478,7 +479,10 @@ function Dashboard() {
                   )}
 
                   {nextStep && (
-                    <button style={styles.continueBtn} onClick={() => navigate(`/career/${activeCareer.slug}`)}>
+                    <button style={styles.continueBtn} onClick={() => {
+              rememberDeepLink(`/career/${activeCareer.slug}`, "next-step")
+              navigate(`/career/${activeCareer.slug}#next-step`)
+            }}>
                       Continue Roadmap
                       <ArrowRight size={16} />
                     </button>

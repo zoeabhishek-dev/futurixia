@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { ArrowRight, BarChart3, BookOpen, Compass, ExternalLink, Lightbulb, ListChecks, Rocket, Trophy, TrendingUp, X } from "lucide-react"
 import { fetchFeed } from "../lib/learning"
-import { DEEP_LINK_KEY } from "./DeepLinkScroll"
+import { rememberDeepLink } from "./DeepLinkScroll"
 
 const ICONS = {
   continue: Rocket,
@@ -30,14 +30,7 @@ function linkFor(card) {
 function rememberLanding(card, href) {
   const landing = LANDING[card.kind]
   if (!landing || !href || !href.startsWith("/career/")) return
-  try {
-    window.sessionStorage.setItem(
-      DEEP_LINK_KEY,
-      JSON.stringify({ target: landing, path: href.split("#")[0], time: Date.now() })
-    )
-  } catch (err) {
-    // Storage can be blocked; the # part of the address still works.
-  }
+  rememberDeepLink(href.split("#")[0], landing)
 }
 
 const ACCENTS = ["var(--fx-glow-1)", "var(--fx-glow-2)", "var(--fx-glow-3)"]
